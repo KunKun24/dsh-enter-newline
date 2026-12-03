@@ -2,11 +2,11 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.1.1-blue)
+![version](https://img.shields.io/badge/version-1.2.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 
-Enter inserts a newline instead of sending — half-written prompts stay in the box.
+Enter for newline, Enter to send, or no interception at all — three modes, switchable per workspace.
 
 ![Type two lines and press Enter: it only wraps, nothing is sent](assets/demo.gif)
 
@@ -14,14 +14,16 @@ Enter inserts a newline instead of sending — half-written prompts stay in the 
 
 ## What it does
 
-DSH sends on Enter by default, so one stray keypress can fire a half-written prompt. This plugin turns Enter into a line break; sending is done with the send button (`Shift+Enter` keeps its old behaviour).
+DSH sends on Enter by default, so one stray keypress can fire a half-written prompt. This plugin gives you three modes: **Enter = newline** (default, safe for multi-paragraph prompts), **Enter = send** (native dsh behaviour, with `Shift+Enter` sending instead), and **off** (no keyboard interception at all).
 
 ## Features
 
-- Enter inserts a newline and does not send
-- `Shift+Enter` behaves as before (still a newline, still no send)
-- Enter during Chinese IME composition is left alone, so it still picks candidates
-- Toggle from the sidebar "换行设置" page without reloading
+- Three send modes, switched instantly without a reload: Enter = newline / Enter = send / off
+- In newline mode `Shift+Enter` still wraps instead of sending
+- In send mode `Shift+Enter` now sends directly, saving a trip to the mouse
+- Optional per-workspace override, so different projects can keep different habits
+- Enter during IME composition is left alone, so it still picks candidates
+- Only the chat composer is affected; session renaming and settings inputs are untouched
 
 ## Installation
 
@@ -32,7 +34,7 @@ Search `dsh-enter-newline` in DSH's plugin marketplace.
 **Option 2 — release tarball**
 
 ```bash
-dsh plugin --profile web add https://github.com/KunKun24/dsh-enter-newline/releases/download/v1.1.1/dsh-enter-newline-1.1.1.tgz
+dsh plugin --profile web add https://github.com/KunKun24/dsh-enter-newline/releases/latest/download/dsh-enter-newline.tgz
 ```
 
 **Option 3 — local source**
@@ -47,13 +49,15 @@ Reload the page afterwards.
 
 1. Type as usual; Enter now wraps the line
 2. Send with the button on the right (or your usual send shortcut)
-3. Want the old behaviour back temporarily? Sidebar → "换行设置" → turn it off
+3. Want native behaviour back? Sidebar → "Enter settings" → pick "Enter = send"
+4. Different habits per workspace? Turn on "Per-workspace" and set each one
 
 ## Configuration
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| Enter inserts newline | on | Off restores Enter-to-send |
+| Send mode | Enter = newline | One of: Enter = newline / Enter = send / off |
+| Per-workspace | off | Each workspace remembers its own send mode |
 
 Stored locally in `localStorage: dsh-enter-newline`.
 

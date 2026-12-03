@@ -2,11 +2,11 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.1.1-blue)
+![version](https://img.shields.io/badge/version-1.2.0-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 
-按 Enter 只换行，不发送 —— 长提示词写到一半不会再飞出去。
+Enter 换行、Enter 发送、或者干脆不拦 —— 三种发送方式随时切换，还能按工作区分开设。
 
 ![输入两行文字后按 Enter，只是换行没有发送](assets/demo.gif)
 
@@ -14,14 +14,16 @@
 
 ## 它做什么
 
-DSH 默认按 Enter 就直接发送。写多段提示词时，一次误按就提前把半截话发出去。这个插件把 Enter 改成插入换行，发送改为点发送按钮（`Shift+Enter` 行为不变）。
+DSH 默认按 Enter 就直接发送。写多段提示词时，一次误按就提前把半截话发出去。这个插件给你三档：**Enter 换行**（默认，写多段不误发）、**Enter 发送**（dsh 原生行为，`Shift+Enter` 改为直接发送）、**关闭**（完全不拦截键盘）。
 
 ## 功能
 
-- Enter 插入换行，不再发送
-- `Shift+Enter` 保持原行为（同样换行，不发送）
+- 三档发送方式，点一下就换，无需刷新页面：Enter 换行 / Enter 发送 / 关闭
+- Enter 换行模式下，`Shift+Enter` 仍然换行，不会发送
+- Enter 发送模式下，`Shift+Enter` 改为直接发送（省一次移动鼠标）
+- 可按工作区分别设置：同一台机器上不同项目用不同习惯
 - 中文输入法拼写过程中按 Enter 不拦截，回车仍然用于选词
-- 侧边栏「换行设置」可随时开关，无需刷新页面
+- 只作用于聊天输入框，会话改名、设置页等输入框不受影响
 
 ## 安装
 
@@ -47,13 +49,15 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 
 1. 输入框里正常打字，按 Enter 换行
 2. 写完点右侧发送按钮（或原来的发送快捷键）
-3. 想临时恢复默认发送行为：侧边栏 →「换行设置」关闭开关
+3. 想恢复原生发送：侧边栏 →「换行设置」→ 发送方式选「Enter 发送」
+4. 不同工作区想用不同习惯：打开「按工作区分别设置」，再分别选择
 
 ## 配置
 
 | 选项 | 默认 | 说明 |
 | --- | --- | --- |
-| Enter 换行 | 开 | 关闭后 Enter 恢复发送 |
+| 发送方式 | Enter 换行 | 三选一：Enter 换行 / Enter 发送 / 关闭 |
+| 按工作区分别设置 | 关 | 开启后每个工作区记住自己的发送方式 |
 
 设置保存在本机浏览器 `localStorage: dsh-enter-newline`。
 

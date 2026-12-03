@@ -12,12 +12,61 @@ window.__ModuleLoader__.load({
     const LINE = 'var(--dsw-alias-border-secondary, rgba(128,128,128,.22))';
     const BRAND = 'var(--dsw-alias-brand-primary, #4d6bfe)';
 
+    const MODES = ['newline', 'send', 'off'];
+
     function readSettings() {
       let raw = null;
       try { raw = window.localStorage.getItem(STORAGE_KEY); } catch (error) { raw = null; }
       let value = {};
       if (raw) { try { value = JSON.parse(raw) || {}; } catch (error) { value = {}; } }
-      return { enabled: value.enabled !== false };
+      /* 0.1.x / 1.1.x 只存了 { enabled }: 迁移到 mode。 */
+      let mode = value.mode;
+      if (MODES.indexOf(mode) < 0) mode = value.enabled === false ? 'off' : 'newline';
+      const overrides = {};
+      if (value.overrides && typeof value.overrides === 'object') {
+        Object.keys(value.overrides).forEach((key) => {
+          if (MODES.indexOf(value.overrides[key]) >= 0) overrides[key] = value.overrides[key];
+        });
+      }
+      return { mode, scoped: value.scoped === true, overrides };
+    }
+
+    /**
+     * 当前工作区标识。DSH 是单页应用、URL 不带工作区，所以按可用信息逐级退化：
+     * 1) 侧栏工作区行的 data-row-key（ws-<uuid>，better-workspace 提供）；
+     * 2) 显式的 data-workspace-id；
+     * 3) URL 第一段；
+     * 4) 统一键 default。
+     * 返回 { id, name }，name 只用于在面板上展示给用户看。
+     */
+    function currentWorkspace() {
+      try {
+        const row = document.querySelector('[data-row-key^="ws-"]');
+        if (row) {
+          const raw = String(row.getAttribute('data-row-key') || '');
+          const id = raw.replace(/^ws-/, '') || 'default';
+          const name = String(row.innerText || '').split('\n')[0].trim() || id.slice(0, 8);
+          return { id, name };
+        }
+        const tagged = document.querySelector('[data-workspace-id]');
+        if (tagged) {
+          const id = tagged.getAttribute('data-workspace-id') || 'default';
+          return { id, name: String(tagged.getAttribute('data-workspace-name') || id.slice(0, 8)) };
+        }
+        const seg = String(window.location.pathname || '').split('/').filter(Boolean);
+        if (seg.length > 0) return { id: seg[0], name: seg[0] };
+      } catch (error) { /* fall through */ }
+      return { id: 'default', name: '默认' };
+    }
+
+    function workspaceKey() {
+      return currentWorkspace().id;
+    }
+
+    function effectiveMode() {
+      if (!settings.scoped) return settings.mode;
+      const key = workspaceKey();
+      return settings.overrides[key] || settings.mode;
     }
 
     let settings = readSettings();
@@ -27,6 +76,13 @@ window.__ModuleLoader__.load({
       settings = Object.assign({}, settings, patch);
       try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings)); } catch (error) {}
       listeners.forEach((fn) => { try { fn(settings); } catch (error) {} });
+    }
+
+    /** 把当前工作区的模式写进 overrides（scoped 打开时用）。 */
+    function setWorkspaceMode(mode) {
+      const key = workspaceKey();
+      const overrides = Object.assign({}, settings.overrides, { [key]: mode });
+      updateSettings({ overrides });
     }
 
     function isComposerEditor(target) {
@@ -50,13 +106,14 @@ window.__ModuleLoader__.load({
     }
 
     function onKeyDownCapture(event) {
-      if (!settings.enabled) return;
+      const mode = effectiveMode();
+      if (mode === 'off') return;
       /* Our own synthetic re-dispatch must never be intercepted again. */
       if (event.isTrusted === false) return;
       if (event.key !== 'Enter' && event.keyCode !== 13) return;
       /* Never swallow IME composition confirmation. */
       if (event.isComposing || event.keyCode === 229) return;
-      if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+      if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (!isComposerEditor(event.target)) return;
       if (overlayOpen()) return;
 
@@ -68,12 +125,17 @@ window.__ModuleLoader__.load({
          把真实事件的 shiftKey 改成 true 之后：
            · Lexical 判定为 Shift+Enter → 走 INSERT_LINE_BREAK_COMMAND
            · dsh 的提交处理器里有一句 if (event.shiftKey === true) return false
-         两条都成立，因此既不发送，编辑器状态也不会被破坏。 */
+         两条都成立，因此既不发送，编辑器状态也不会被破坏。
+         send 模式是反过来的：把 Shift+Enter 改成普通 Enter，让它直接发送。 */
+      let forceShift = null;
+      if (mode === 'newline' && !event.shiftKey) forceShift = true;
+      if (mode === 'send' && event.shiftKey) forceShift = false;
+      if (forceShift === null) return;
       try {
         Object.defineProperty(event, 'shiftKey', {
           configurable: true,
           enumerable: true,
-          get: () => true,
+          get: () => forceShift,
         });
       } catch (error) {
         /* 改不动就放行，让浏览器走默认行为；绝不再自己动 DOM */
@@ -150,6 +212,35 @@ window.__ModuleLoader__.load({
       );
     }
 
+    function Segmented({ value, onChange }) {
+      const items = [
+        { v: 'newline', t: 'Enter 换行' },
+        { v: 'send', t: 'Enter 发送' },
+        { v: 'off', t: '关闭' },
+      ];
+      return h('div', {
+        style: {
+          display: 'inline-flex', flex: 'none', borderRadius: 10, overflow: 'hidden',
+          border: '1px solid ' + LINE, background: 'transparent',
+        },
+      }, items.map((it) => {
+        const active = it.v === value;
+        return h('button', {
+          key: it.v,
+          type: 'button',
+          'aria-pressed': active,
+          onClick: () => onChange(it.v),
+          style: {
+            border: 0, cursor: 'pointer', padding: '7px 12px', fontSize: 12.5,
+            fontWeight: active ? 600 : 500,
+            color: active ? BRAND : 'inherit',
+            background: active ? 'rgba(77,107,254,.14)' : 'transparent',
+            whiteSpace: 'nowrap',
+          },
+        }, it.t);
+      }));
+    }
+
     function Panel() {
       const [view, setView] = useState(() => Object.assign({}, settings));
       useEffect(() => {
@@ -163,11 +254,32 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: 12.5, color: MUTED, lineHeight: 1.6 } },
             '只影响你自己的浏览器。'),
         ),
+        h('div', {
+          style: {
+            display: 'flex', alignItems: 'flex-start', gap: 16, padding: '14px 0',
+            borderTop: '1px solid ' + LINE,
+          },
+        },
+          h('div', { style: { flex: 1, minWidth: 0 } },
+            h('div', { style: { fontSize: 14, fontWeight: 600, marginBottom: 4 } }, '发送方式'),
+            h('div', { style: { fontSize: 12.5, color: MUTED, lineHeight: 1.65 } },
+              'Enter 换行：写多段话时不会误发（Shift+Enter 也换行）。',
+              'Enter 发送：dsh 默认行为，Shift+Enter 改为直接发送。',
+              '关闭：完全不拦截键盘。'),
+          ),
+          h(Segmented, {
+            value: view.scoped ? (view.overrides[workspaceKey()] || view.mode) : view.mode,
+            onChange: (value) => {
+              if (view.scoped) setWorkspaceMode(value);
+              else updateSettings({ mode: value });
+            },
+          }),
+        ),
         h(Row, {
-          title: 'Enter 只换行，不发送',
-          desc: '开启后按 Enter 插入换行，发送请点发送按钮；Shift+Enter 同样换行。关闭则恢复 dsh 默认（Enter 发送）。',
-          checked: view.enabled,
-          onChange: (value) => updateSettings({ enabled: value }),
+          title: '按工作区分别设置',
+          desc: '开启后每个工作区记住自己的发送方式；关闭则所有工作区共用上面这一项。',
+          checked: view.scoped,
+          onChange: (value) => updateSettings({ scoped: value }),
         }),
         h('div', {
           style: {
@@ -177,6 +289,7 @@ window.__ModuleLoader__.load({
         },
           h('div', { style: { fontWeight: 600, marginBottom: 6 } }, '说明'),
           '设置保存在本机（localStorage: dsh-enter-newline）。',
+          view.scoped ? '当前工作区：' + currentWorkspace().name + '（' + currentWorkspace().id.slice(0, 8) + '），只对这里生效。' : '',
           '只作用于聊天输入框，不影响会话改名、设置页等其他输入框；',
           '中文输入法组合过程中按 Enter 不会被拦截。',
         ),
