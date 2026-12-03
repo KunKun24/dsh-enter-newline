@@ -8,7 +8,7 @@
 
 Enter 换行、Enter 发送、或者干脆不拦 —— 三种发送方式随时切换，还能按工作区分开设。
 
-![输入两行文字后按 Enter，只是换行没有发送](assets/demo.gif)
+![三档发送方式演示](assets/demo-1.2.1.gif)
 
 > DeepSeek Harness（DSH）插件，需要 DSH 0.2.0-rc.2 及以上（0.2.0-rc.2 → 0.2.3 全系列实测可用）。
 

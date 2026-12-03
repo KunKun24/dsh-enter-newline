@@ -8,7 +8,7 @@
 
 Enter for newline, Enter to send, or no interception at all — three modes, switchable per workspace.
 
-![Type two lines and press Enter: it only wraps, nothing is sent](assets/demo.gif)
+![三档发送方式演示](assets/demo-1.2.1.gif)
 
 > A DeepSeek Harness (DSH) plugin for DSH 0.2.0-rc.2 or newer (tested across 0.2.0-rc.2 → 0.2.3).
 
