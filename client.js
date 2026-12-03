@@ -241,6 +241,52 @@ window.__ModuleLoader__.load({
       }));
     }
 
+    const VERSION = '1.2.1';
+    const REPO_SLUG = 'KunKun24/dsh-enter-newline';
+
+    function compareVersions(a, b) {
+      const pa = String(a || '').replace(/^v/, '').split('.').map((x) => Number(x) || 0);
+      const pb = String(b || '').replace(/^v/, '').split('.').map((x) => Number(x) || 0);
+      for (let i = 0; i < 3; i += 1) {
+        const d = (pa[i] || 0) - (pb[i] || 0);
+        if (d) return d > 0 ? 1 : -1;
+      }
+      return 0;
+    }
+
+    function UpdateBadge() {
+      const [latest, setLatest] = useState('');
+      useEffect(() => {
+        const key = 'dsh-update:' + REPO_SLUG;
+        try {
+          const cached = JSON.parse(window.localStorage.getItem(key) || 'null');
+          if (cached && Date.now() - cached.at < 6 * 3600 * 1000) {
+            if (compareVersions(cached.latest, VERSION) > 0) setLatest(cached.latest);
+            return;
+          }
+        } catch (e) { /* ignore */ }
+        fetch('https://api.github.com/repos/' + REPO_SLUG + '/releases/latest', {
+          headers: { accept: 'application/vnd.github+json' },
+        }).then((r) => (r.ok ? r.json() : null)).then((d) => {
+          const tag = String((d && d.tag_name) || '').replace(/^v/, '');
+          if (!tag) return;
+          try { window.localStorage.setItem(key, JSON.stringify({ at: Date.now(), latest: tag })); } catch (e) {}
+          if (compareVersions(tag, VERSION) > 0) setLatest(tag);
+        }).catch(() => {});
+      }, []);
+      if (!latest) return null;
+      return h('a', {
+        href: 'https://github.com/' + REPO_SLUG + '/releases/latest',
+        target: '_blank',
+        rel: 'noopener noreferrer',
+        style: {
+          display: 'inline-block', marginTop: 8, fontSize: 11.5, padding: '2px 8px',
+          borderRadius: 999, textDecoration: 'none', color: '#1a7f37',
+          background: 'rgba(46,160,67,.12)', border: '1px solid rgba(46,160,67,.3)',
+        },
+      }, 'v' + latest + ' 可用');
+    }
+
     function Panel() {
       const [view, setView] = useState(() => Object.assign({}, settings));
       useEffect(() => {
@@ -253,6 +299,7 @@ window.__ModuleLoader__.load({
           h('div', { style: { fontSize: 17, fontWeight: 600, marginBottom: 4 } }, '换行设置'),
           h('div', { style: { fontSize: 12.5, color: MUTED, lineHeight: 1.6 } },
             '只影响你自己的浏览器。'),
+          h(UpdateBadge, null),
         ),
         h('div', {
           style: {
