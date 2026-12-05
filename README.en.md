@@ -5,6 +5,7 @@
 ![version](https://img.shields.io/badge/version-1.2.1-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
+[![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-enter-newline.json)](https://github.com/KunKun24/dsh-plugin-stats)
 
 Enter for newline, Enter to send, or no interception at all — three modes, switchable per workspace.
 
