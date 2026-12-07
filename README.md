@@ -64,9 +64,10 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 
 ## 限制与实现
 
-- 只改写真实键盘事件的 `shiftKey`，交给 Lexical 自己处理，不直接改 DOM —— 否则编辑器 reconcile 时会把内容重置（粘贴的文字也会一起丢）
-- 通过输入法软件“上屏”的换行不受影响
-- 不处理拖拽粘贴带来的换行语义
+- **换行只在已有会话里生效**：首页（新建会话）的输入框由宿主在 keydown 阶段重建草稿，插件无法安全接管，那里 Enter 仍是发送。见 [1.2.2 修复说明](CHANGELOG.md)。
+- 会话内的换行走 `execCommand('insertLineBreak')`，并立刻派发 `InputEvent('input')` 让宿主的受控状态跟上，避免下一次渲染用旧快照覆盖编辑器。
+- 输入法组合态（`isComposing` / keyCode 229）完全不拦截，中文上屏的 Enter 不会被吃。
+- 只处理 `[data-composer-input]` 里的 Enter；脚本合成的不可信事件直接放行。
 
 ## 数据与隐私
 
@@ -74,7 +75,7 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 
 ## 版本与作者
 
-- 当前版本 **1.1.1**（[更新日志](CHANGELOG.md)）
+- 当前版本 **1.2.2**（[更新日志](CHANGELOG.md)）
 - 作者：困困 · GitHub [@KunKun24](https://github.com/KunKun24) · Telegram [@sad1881](https://t.me/sad1881)
 - 许可证：[MIT](LICENSE)
 

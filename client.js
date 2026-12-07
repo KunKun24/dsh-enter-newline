@@ -105,40 +105,72 @@ window.__ModuleLoader__.load({
       return false;
     }
 
+    /**
+     * Ask the editor itself to insert a line break through its own input pipeline.
+     *
+     * A synthetic `beforeinput` with `inputType: insertLineBreak` makes Lexical
+     * run its regular INSERT_LINE_BREAK flow (exactly what a real Shift+Enter
+     * does), so the data model and the DOM stay in sync and the host's stale
+     * draft snapshot is never applied.
+     */
+    function insertLineBreak(editor) {
+      const target = editor && editor.isContentEditable
+        ? editor
+        : (editor && editor.querySelector && editor.querySelector('[contenteditable="true"]')) || editor;
+      if (!target) return false;
+      try {
+        /* dispatchEvent returns false when a listener called preventDefault,
+           which is what Lexical does once it consumed the break. */
+        const notCanceled = target.dispatchEvent(new InputEvent('beforeinput', {
+          inputType: 'insertLineBreak',
+          bubbles: true,
+          cancelable: true,
+        }));
+        return notCanceled === false;
+      } catch (error) {
+        return false;
+      }
+    }
+
     function onKeyDownCapture(event) {
+      const editor = (event.target.closest && event.target.closest('[data-composer-input]')) || event.target;
       const mode = effectiveMode();
       if (mode === 'off') return;
-      /* Our own synthetic re-dispatch must never be intercepted again. */
+      /* 我们自己的合成事件不能被再次拦截。 */
       if (event.isTrusted === false) return;
       if (event.key !== 'Enter' && event.keyCode !== 13) return;
-      /* Never swallow IME composition confirmation. */
+      /* 输入法组合态按 Enter 是确认候选词，绝不拦截。 */
       if (event.isComposing || event.keyCode === 229) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (!isComposerEditor(event.target)) return;
       if (overlayOpen()) return;
 
-      /* 只改事件本身，绝不动 DOM。
-         dsh 的输入框是 Lexical 富文本：它的换行必须走自己的数据模型。
-         直接 execCommand / range.insertNode 会绕过模型，Lexical 下一次
-         reconcile 时会把 DOM 重置成模型内容——粘贴进来的文字就是在那一步
-         被冲掉的（所以「粘贴后按 Enter，文字消失」）。
-         把真实事件的 shiftKey 改成 true 之后：
-           · Lexical 判定为 Shift+Enter → 走 INSERT_LINE_BREAK_COMMAND
-           · dsh 的提交处理器里有一句 if (event.shiftKey === true) return false
-         两条都成立，因此既不发送，编辑器状态也不会被破坏。
-         send 模式是反过来的：把 Shift+Enter 改成普通 Enter，让它直接发送。 */
-      let forceShift = null;
-      if (mode === 'newline' && !event.shiftKey) forceShift = true;
-      if (mode === 'send' && event.shiftKey) forceShift = false;
-      if (forceShift === null) return;
-      try {
-        Object.defineProperty(event, 'shiftKey', {
-          configurable: true,
-          enumerable: true,
-          get: () => forceShift,
-        });
-      } catch (error) {
-        /* 改不动就放行，让浏览器走默认行为；绝不再自己动 DOM */
+      /* newline 模式：Enter 与 Shift+Enter 都换行。
+         注意：**只对已有会话的输入框生效**。首页（还没建会话）的输入框
+         是「Enter 直接开新会话」，宿主在那条路径上会在 keydown 里重建草稿；
+         拦截它会让宿主拿空草稿覆盖编辑器，表现就是「换行后文字整段消失」。
+         首页交回原生行为，代价只是那里 Enter 仍然是发送（已写进设置说明）。 */
+      if (mode === 'newline') {
+        if (!document.querySelector('[data-conversation-session]')) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const composer = (event.target.closest && event.target.closest('[data-composer-input]')) || event.target;
+        try { document.execCommand('insertLineBreak'); } catch (error) { /* 放弃 */ }
+        /* 让宿主的受控状态跟上这一次 DOM 变化，否则下一次渲染会用旧快照覆盖。 */
+        try {
+          composer.dispatchEvent(new InputEvent('input', {
+            bubbles: true,
+            inputType: 'insertLineBreak',
+          }));
+        } catch (error) { /* 放弃同步 */ }
+        return;
+      }
+
+      /* send 模式：Shift+Enter 也直接发送。 */
+      if (mode === 'send' && event.shiftKey) {
+        try {
+          Object.defineProperty(event, 'shiftKey', { configurable: true, enumerable: true, get: () => false });
+        } catch (error) { /* 放行默认行为 */ }
       }
     }
 
