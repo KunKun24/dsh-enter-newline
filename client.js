@@ -155,14 +155,22 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         event.stopImmediatePropagation();
         const composer = (event.target.closest && event.target.closest('[data-composer-input]')) || event.target;
-        try { document.execCommand('insertLineBreak'); } catch (error) { /* 放弃 */ }
-        /* 让宿主的受控状态跟上这一次 DOM 变化，否则下一次渲染会用旧快照覆盖。 */
+        /* 交给 Lexical 自己的 insertLineBreak 流程：只发 beforeinput，不碰 DOM、
+           不补 input 事件。实测 execCommand('insertLineBreak') 在现行 Chromium 上
+           会把整段内容吞掉（只剩最后一行），这正是「换行后文字消失」的来源。 */
+        if (insertLineBreak(composer)) return;
+        /* 兜底：把这次 Enter 改写成 Shift+Enter，宿主自己的换行路径会接住。 */
         try {
-          composer.dispatchEvent(new InputEvent('input', {
+          composer.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Enter',
+            code: 'Enter',
+            keyCode: 13,
+            which: 13,
+            shiftKey: true,
             bubbles: true,
-            inputType: 'insertLineBreak',
+            cancelable: true,
           }));
-        } catch (error) { /* 放弃同步 */ }
+        } catch (error) { /* 放行原生行为 */ }
         return;
       }
 

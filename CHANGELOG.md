@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.3 — 2026-12-08
+
+### 修复
+
+- **「一换行整段文字消失」再次复发**：1.2.2 把会话内的换行实现成 `document.execCommand('insertLineBreak')` + 补派 `input` 事件，实测在现行 Chromium 上这条命令会吞掉编辑器内容（长文直接清空、短文只剩最后一行）。现在改回 Lexical 自己的 `beforeinput`（`inputType: insertLineBreak`）流程，既不写 DOM 也不补 `input`，宿主受控状态自然同步；若编辑器没有消费该事件，再兜底改写成 Shift+Enter 交给宿主原生路径。
+- 已用四种写法在同一会话里对拍：`execCommand` 只剩末行（复现）、`beforeinput` 保留全文并换行、`shiftKey` 改写保留全文并换行、`insertText('\n')` 只拼接不换行。
+
+
 ## 1.1.1 — 2026-11-27
 
 ### 兼容
