@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.4 — 2026-12-08
+
+### 修复
+
+- **手机输入法里的「换行」仍会吞字**：软键盘的 Enter 在部分输入法下以 `key = Unidentified / Process / ''`、`keyCode = 229` 到达，且 composition 已经结束；1.2.3 的守卫 `keyCode === 229` 把这类按键直接放行，等于没接管，宿主仍按 Enter 处理并回滚草稿。现在改为监听 `compositionstart/compositionend` 维护组合态，只在真正组合中放行；`keyCode 229` 且已结束组合的按键按普通 Enter 接管。已用 CDP 模拟 IME Enter（iPhone 设备模拟）验证长句换行不丢字、不误发。
+
 ## 1.2.3 — 2026-12-08
 
 ### 修复

@@ -132,15 +132,32 @@ window.__ModuleLoader__.load({
       }
     }
 
+    /* 移动端软键盘的 Enter 常以 keyCode 229 / key='Unidentified' 到达，
+       且 keydown 时 composition 已经结束（isComposing 为 false）。
+       只靠 keyCode 13 会漏掉这种按键，于是宿主按 Enter 处理并重建草稿。 */
+    let composing = false;
+    document.addEventListener('compositionstart', () => { composing = true; }, true);
+    document.addEventListener('compositionend', () => { composing = false; }, true);
+
+    function isEnterKey(event) {
+      if (event.key === 'Enter' || event.keyCode === 13) return true;
+      if (event.key === 'Unidentified' || event.key === 'Process' || event.key === '') {
+        return event.keyCode === 229 || event.which === 229;
+      }
+      return false;
+    }
+
     function onKeyDownCapture(event) {
       const editor = (event.target.closest && event.target.closest('[data-composer-input]')) || event.target;
       const mode = effectiveMode();
       if (mode === 'off') return;
       /* 我们自己的合成事件不能被再次拦截。 */
       if (event.isTrusted === false) return;
-      if (event.key !== 'Enter' && event.keyCode !== 13) return;
-      /* 输入法组合态按 Enter 是确认候选词，绝不拦截。 */
-      if (event.isComposing || event.keyCode === 229) return;
+      if (!isEnterKey(event)) return;
+      /* 输入法组合态按 Enter 是确认候选词，绝不拦截；
+         但移动端软键盘可能在 composition 结束后才发 Enter（keyCode 229），
+         这种要按普通 Enter 处理。 */
+      if (event.isComposing || composing) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
       if (!isComposerEditor(event.target)) return;
       if (overlayOpen()) return;

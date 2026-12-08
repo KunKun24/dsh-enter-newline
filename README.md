@@ -65,6 +65,7 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 ## 限制与实现
 
 - **换行只在已有会话里生效**：首页（新建会话）的输入框由宿主在 keydown 阶段重建草稿，插件无法安全接管，那里 Enter 仍是发送。见 [1.2.2 修复说明](CHANGELOG.md)。
+- **手机输入法**：1.2.4 起兼容软键盘以 `keyCode 229` 送达的 Enter；若你的输入法在候选词确认阶段就发换行，仍会按输入法处理。
 - 会话内的换行走 `execCommand('insertLineBreak')`，并立刻派发 `InputEvent('input')` 让宿主的受控状态跟上，避免下一次渲染用旧快照覆盖编辑器。
 - 输入法组合态（`isComposing` / keyCode 229）完全不拦截，中文上屏的 Enter 不会被吃。
 - 只处理 `[data-composer-input]` 里的 Enter；脚本合成的不可信事件直接放行。
@@ -75,7 +76,7 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 
 ## 版本与作者
 
-- 当前版本 **1.2.2**（[更新日志](CHANGELOG.md)）
+- 当前版本 **1.2.4**（[更新日志](CHANGELOG.md)）
 - 作者：困困 · GitHub [@KunKun24](https://github.com/KunKun24) · Telegram [@sad1881](https://t.me/sad1881)
 - 许可证：[MIT](LICENSE)
 
