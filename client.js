@@ -144,6 +144,50 @@ window.__ModuleLoader__.load({
     let composing = false;
 
     /**
+     * 最近一次看到的内容。
+     *
+     * 用来判断宿主是否已经在我们之前处理了这次 Enter：某些版本的宿主把 keymap
+     * 挂在 window 捕获阶段且先于插件注册，原生的 Enter 会被它先插一个换行；
+     * 此时再重放 Shift+Enter 就会变成两行。比对「按下瞬间的 DOM」与「上一次
+     * input 之后的 DOM」即可知道宿主是否已经动过。
+     */
+    /**
+     * 观察输入框的 DOM 变化，用来判断「宿主是否已经先一步处理了这次 Enter」。
+     *
+     * 某些版本的宿主把 keymap 挂在 window 捕获阶段、并且先于插件注册：原生
+     * Enter 会被它先插一个换行，插件再重放 Shift+Enter 就变成两行。宿主插
+     * 换行一定会新增 <p>/<br> 节点，而普通打字只是往段内加文本；keydown 时
+     * `takeRecords()` 能同步拿到同一任务里已经发生的变更，据此跳过重放。
+     */
+    const observer = new MutationObserver(() => {});
+
+    /** 当前正在监视的输入框，避免重复 observe 把宿主的变更记录冲掉。 */
+    let watchedComposer = null;
+
+    /** 监视一个输入框（幂等）。 */
+    function watchComposer(composer) {
+      if (!(composer instanceof Element)) return;
+      if (composer === watchedComposer) return;
+      observer.disconnect();
+      observer.observe(composer, { childList: true, subtree: true, characterData: true });
+      watchedComposer = composer;
+      observer.takeRecords();
+    }
+
+    /** 这一批变更里是否新增了整行（<p>/<br>/<div>）。 */
+    function hostInsertedLine(records) {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          const name = node.tagName;
+          if (name === 'P' || name === 'BR' || name === 'DIV') return true;
+        }
+      }
+      return false;
+    }
+
+
+    /**
      * 捕获阶段处理 Enter。
      * 「换行」= 在 composer 上重放一次 Shift+Enter，让宿主 keymap 自己插换行；
      * 「发送」= 重放一次普通 Enter（Shift+Enter 也照样发送）。
@@ -172,11 +216,16 @@ window.__ModuleLoader__.load({
 
       if (mode === 'newline') {
         if (event.shiftKey) return;
-        /* 组合刚结束时移动端输入法会用 229/Unidentified 再送一次回车，
-           这里同样按「换行」处理——换行永远不会误发，比放行给宿主安全。 */
         event.preventDefault();
         event.stopImmediatePropagation();
+        /* 宿主若已抢先把这次 Enter 处理成换行（新增了整行节点），不再重放，否则两行。 */
+        watchComposer(composer);
+        if (hostInsertedLine(observer.takeRecords())) return;
+        /* 组合刚结束时移动端输入法会用 229/Unidentified 再送一次回车，
+           这里同样按「换行」处理——换行永远不会误发，比放行给宿主安全。 */
         replayEnter(composer, { shiftKey: true });
+        /* 丢掉这次重放自己产生的变更，避免下次按键误判。 */
+        queueMicrotask(() => { try { observer.takeRecords(); } catch (error) {} });
         return;
       }
 
@@ -196,6 +245,12 @@ window.__ModuleLoader__.load({
      */
     function startRuntime() {
       window.addEventListener('keydown', onKeyDownCapture, true);
+      document.addEventListener('focusin', (event) => {
+        const target = event.target;
+        if (!(target instanceof Element)) return;
+        const composer = target.closest('[data-composer-input]');
+        if (composer !== null) watchComposer(composer);
+      }, true);
       document.addEventListener('compositionend', () => { composing = false; composingEndedAt = Date.now(); }, true);
       document.addEventListener('compositionstart', () => { composing = true; composingEndedAt = 0; }, true);
     }
