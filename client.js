@@ -210,6 +210,8 @@ window.__ModuleLoader__.load({
 
       if (mode === 'newline') {
         if (event.shiftKey) return;
+        /* 组合刚结束的这一拍交还给输入法/宿主：少数输入法用空格选词后会紧跟一个 Enter。 */
+        if (inGrace) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         /* 宿主若已抢先把这次 Enter 处理成换行（新增了整行节点），不再重放，否则两行。 */
