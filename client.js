@@ -147,6 +147,8 @@ window.__ModuleLoader__.load({
 
     /* 输入法组合结束后的宽限期：宿主自己也有 10ms 守卫，重复的 Enter 会被吞掉。 */
     const COMPOSITION_GRACE_MS = 12;
+    /** 选词/确认用空格后，输入法可能补一个真正的 Enter；这段时间内不当作换行。 */
+    const IME_ENTER_GUARD_MS = 300;
     let composingEndedAt = 0;
     let composing = false;
 
@@ -210,8 +212,8 @@ window.__ModuleLoader__.load({
 
       if (mode === 'newline') {
         if (event.shiftKey) return;
-        /* 组合刚结束的这一拍交还给输入法/宿主：少数输入法用空格选词后会紧跟一个 Enter。 */
-        if (inGrace) return;
+        /* 组合刚结束后的一小段时间交还给输入法/宿主：空格选词后常紧跟一个 Enter。 */
+        if (Date.now() - composingEndedAt < IME_ENTER_GUARD_MS) return;
         event.preventDefault();
         event.stopImmediatePropagation();
         /* 宿主若已抢先把这次 Enter 处理成换行（新增了整行节点），不再重放，否则两行。 */
@@ -320,7 +322,9 @@ window.__ModuleLoader__.load({
           target: '_blank',
           rel: 'noopener noreferrer',
           style: { color: BRAND, textDecoration: 'none' },
-        }, 'GitHub 仓库')
+        }, 'GitHub 仓库'),
+        h('span', { style: { marginLeft: 'auto', color: MUTED, fontSize: 11.5 } },
+          '已加载 v' + VERSION)
       );
     }
 
@@ -353,7 +357,7 @@ window.__ModuleLoader__.load({
       }));
     }
 
-    const VERSION = '1.2.1';
+    const VERSION = '1.2.11';
     const REPO_SLUG = 'KunKun24/dsh-enter-newline';
 
     function compareVersions(a, b) {
