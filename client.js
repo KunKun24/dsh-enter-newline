@@ -105,13 +105,20 @@ window.__ModuleLoader__.load({
       return false;
     }
 
-    /** 判断这次按键是不是 Enter（含移动端输入法上报的 Unidentified/229 形式）。 */
+    /**
+     * 判断这次按键是不是 Enter。
+     *
+     * 只认 `key === 'Enter'` / keyCode 13：中文输入法用空格选词时会送
+     * `Process`/`Unidentified` + keyCode 229，若把它当 Enter 就会出现
+     * 「点空格也换行」。移动端软键盘回车的 key 通常是 'Enter'，不受影响。
+     */
     function isEnterKey(event) {
-      if (event.key === 'Enter' || event.keyCode === 13) return true;
-      const key = event.key;
-      const imeish = key === 'Unidentified' || key === 'Process' || key === '';
-      return imeish && (event.keyCode === 229 || event.which === 229);
+      if (event.keyCode === 229) return false;
+      return event.key === 'Enter' || event.keyCode === 13;
     }
+
+    /** 我们刚拦下的这次真实 Enter，keyup 阶段也要一并压住。 */
+    let swallowKeyUp = false;
 
     /** 我们自己的合成事件，避免处理器把自己的重放当成用户按键。 */
     const replayed = new WeakSet();
@@ -161,19 +168,6 @@ window.__ModuleLoader__.load({
      */
     const observer = new MutationObserver(() => {});
 
-    /** 当前正在监视的输入框，避免重复 observe 把宿主的变更记录冲掉。 */
-    let watchedComposer = null;
-
-    /** 监视一个输入框（幂等）。 */
-    function watchComposer(composer) {
-      if (!(composer instanceof Element)) return;
-      if (composer === watchedComposer) return;
-      observer.disconnect();
-      observer.observe(composer, { childList: true, subtree: true, characterData: true });
-      watchedComposer = composer;
-      observer.takeRecords();
-    }
-
     /** 这一批变更里是否新增了整行（<p>/<br>/<div>）。 */
     function hostInsertedLine(records) {
       for (const record of records) {
@@ -219,10 +213,8 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         event.stopImmediatePropagation();
         /* 宿主若已抢先把这次 Enter 处理成换行（新增了整行节点），不再重放，否则两行。 */
-        watchComposer(composer);
         if (hostInsertedLine(observer.takeRecords())) return;
-        /* 组合刚结束时移动端输入法会用 229/Unidentified 再送一次回车，
-           这里同样按「换行」处理——换行永远不会误发，比放行给宿主安全。 */
+        swallowKeyUp = true;
         replayEnter(composer, { shiftKey: true });
         /* 丢掉这次重放自己产生的变更，避免下次按键误判。 */
         queueMicrotask(() => { try { observer.takeRecords(); } catch (error) {} });
@@ -243,14 +235,25 @@ window.__ModuleLoader__.load({
     /**
      * 启动：只挂一个捕获阶段的 keydown。
      */
+    function onKeyUpCapture(event) {
+      if (!swallowKeyUp) return;
+      swallowKeyUp = false;
+      if (isEnterKey(event)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    }
+
     function startRuntime() {
       window.addEventListener('keydown', onKeyDownCapture, true);
-      document.addEventListener('focusin', (event) => {
-        const target = event.target;
-        if (!(target instanceof Element)) return;
-        const composer = target.closest('[data-composer-input]');
-        if (composer !== null) watchComposer(composer);
-      }, true);
+      window.addEventListener('keyup', onKeyUpCapture, true);
+      /* 全局观察：必须在任何按键之前就开始记录，否则宿主先插的换行抓不到。 */
+      observer.observe(document.documentElement, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+      observer.takeRecords();
       document.addEventListener('compositionend', () => { composing = false; composingEndedAt = Date.now(); }, true);
       document.addEventListener('compositionstart', () => { composing = true; composingEndedAt = 0; }, true);
     }
