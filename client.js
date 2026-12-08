@@ -162,24 +162,32 @@ window.__ModuleLoader__.load({
       const mode = effectiveMode();
       if (mode === 'off') return;
 
-      /* 组合中的 Enter 是选词，交给输入法；紧跟组合结束的 Enter 也先避开。 */
-      if (event.isComposing || composing || event.keyCode === 229) return;
-      if (Date.now() - composingEndedAt < COMPOSITION_GRACE_MS) return;
+      /* 组合中的 Enter 是选词，交给输入法。 */
+      if (event.isComposing || composing) return;
 
       /* 补全/命令菜单打开时，Enter 属于菜单。 */
       if (overlayOpen()) return;
 
+      const inGrace = Date.now() - composingEndedAt < COMPOSITION_GRACE_MS;
+
       if (mode === 'newline') {
         if (event.shiftKey) return;
+        /* 组合刚结束时移动端输入法会用 229/Unidentified 再送一次回车，
+           这里同样按「换行」处理——换行永远不会误发，比放行给宿主安全。 */
         event.preventDefault();
         event.stopImmediatePropagation();
         replayEnter(composer, { shiftKey: true });
         return;
       }
 
+      /* 发送模式：组合刚结束的 Enter 延迟到宿主 IME 守卫窗口之后再重放。 */
       if (!event.shiftKey) return;
       event.preventDefault();
       event.stopImmediatePropagation();
+      if (inGrace) {
+        setTimeout(() => replayEnter(composer, { repeat: event.repeat }), COMPOSITION_GRACE_MS + 2);
+        return;
+      }
       replayEnter(composer, { repeat: event.repeat });
     }
 
