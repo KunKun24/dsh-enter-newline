@@ -105,106 +105,93 @@ window.__ModuleLoader__.load({
       return false;
     }
 
-    /**
-     * Ask the editor itself to insert a line break through its own input pipeline.
-     *
-     * A synthetic `beforeinput` with `inputType: insertLineBreak` makes Lexical
-     * run its regular INSERT_LINE_BREAK flow (exactly what a real Shift+Enter
-     * does), so the data model and the DOM stay in sync and the host's stale
-     * draft snapshot is never applied.
-     */
-    function insertLineBreak(editor) {
-      const target = editor && editor.isContentEditable
-        ? editor
-        : (editor && editor.querySelector && editor.querySelector('[contenteditable="true"]')) || editor;
-      if (!target) return false;
-      try {
-        /* dispatchEvent returns false when a listener called preventDefault,
-           which is what Lexical does once it consumed the break. */
-        const notCanceled = target.dispatchEvent(new InputEvent('beforeinput', {
-          inputType: 'insertLineBreak',
-          bubbles: true,
-          cancelable: true,
-        }));
-        return notCanceled === false;
-      } catch (error) {
-        return false;
-      }
-    }
-
-    /* 移动端软键盘的 Enter 常以 keyCode 229 / key='Unidentified' 到达，
-       且 keydown 时 composition 已经结束（isComposing 为 false）。
-       只靠 keyCode 13 会漏掉这种按键，于是宿主按 Enter 处理并重建草稿。 */
-    let composing = false;
-    document.addEventListener('compositionstart', () => { composing = true; }, true);
-    document.addEventListener('compositionend', () => { composing = false; }, true);
-
+    /** 判断这次按键是不是 Enter（含移动端输入法上报的 Unidentified/229 形式）。 */
     function isEnterKey(event) {
       if (event.key === 'Enter' || event.keyCode === 13) return true;
-      if (event.key === 'Unidentified' || event.key === 'Process' || event.key === '') {
-        return event.keyCode === 229 || event.which === 229;
-      }
-      return false;
+      const key = event.key;
+      const imeish = key === 'Unidentified' || key === 'Process' || key === '';
+      return imeish && (event.keyCode === 229 || event.which === 229);
     }
 
+    /** 我们自己的合成事件，避免处理器把自己的重放当成用户按键。 */
+    const replayed = new WeakSet();
+
+    /**
+     * 把一次 Enter 交给宿主自己的 keymap 处理。
+     * shift 为真时宿主插入软换行，为假时走它原本的发送手势。
+     */
+    function replayEnter(composer, options) {
+      const event = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        code: 'Enter',
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        shiftKey: Boolean(options && options.shiftKey),
+        ctrlKey: Boolean(options && options.ctrlKey),
+        metaKey: false,
+        altKey: false,
+        repeat: Boolean(options && options.repeat),
+      });
+      replayed.add(event);
+      composer.dispatchEvent(event);
+      return event;
+    }
+
+    /* 输入法组合结束后的宽限期：宿主自己也有 10ms 守卫，重复的 Enter 会被吞掉。 */
+    const COMPOSITION_GRACE_MS = 12;
+    let composingEndedAt = 0;
+    let composing = false;
+
+    /**
+     * 捕获阶段处理 Enter。
+     * 「换行」= 在 composer 上重放一次 Shift+Enter，让宿主 keymap 自己插换行；
+     * 「发送」= 重放一次普通 Enter（Shift+Enter 也照样发送）。
+     * 不写 DOM、不补 beforeinput、不 execCommand —— 那样会和宿主的提交逻辑打架，
+     * 表现为空格后自动换行、换行变成两行、或者整段草稿被回滚。
+     */
     function onKeyDownCapture(event) {
-      const editor = (event.target.closest && event.target.closest('[data-composer-input]')) || event.target;
-      const mode = effectiveMode();
-      if (mode === 'off') return;
-      /* 我们自己的合成事件不能被再次拦截。 */
+      if (!(event.target instanceof Element)) return;
+      const composer = event.target.closest('[data-composer-input]');
+      if (composer === null) return;
+      if (replayed.has(event)) return;
       if (event.isTrusted === false) return;
       if (!isEnterKey(event)) return;
-      /* 输入法组合态按 Enter 是确认候选词，绝不拦截；
-         但移动端软键盘可能在 composition 结束后才发 Enter（keyCode 229），
-         这种要按普通 Enter 处理。 */
-      if (event.isComposing || composing) return;
       if (event.ctrlKey || event.altKey || event.metaKey) return;
-      if (!isComposerEditor(event.target)) return;
+
+      const mode = effectiveMode();
+      if (mode === 'off') return;
+
+      /* 组合中的 Enter 是选词，交给输入法；紧跟组合结束的 Enter 也先避开。 */
+      if (event.isComposing || composing || event.keyCode === 229) return;
+      if (Date.now() - composingEndedAt < COMPOSITION_GRACE_MS) return;
+
+      /* 补全/命令菜单打开时，Enter 属于菜单。 */
       if (overlayOpen()) return;
 
-      /* newline 模式：Enter 与 Shift+Enter 都换行。
-         注意：**只对已有会话的输入框生效**。首页（还没建会话）的输入框
-         是「Enter 直接开新会话」，宿主在那条路径上会在 keydown 里重建草稿；
-         拦截它会让宿主拿空草稿覆盖编辑器，表现就是「换行后文字整段消失」。
-         首页交回原生行为，代价只是那里 Enter 仍然是发送（已写进设置说明）。 */
       if (mode === 'newline') {
-        if (!document.querySelector('[data-conversation-session]')) return;
+        if (event.shiftKey) return;
         event.preventDefault();
         event.stopImmediatePropagation();
-        const composer = (event.target.closest && event.target.closest('[data-composer-input]')) || event.target;
-        /* 交给 Lexical 自己的 insertLineBreak 流程：只发 beforeinput，不碰 DOM、
-           不补 input 事件。实测 execCommand('insertLineBreak') 在现行 Chromium 上
-           会把整段内容吞掉（只剩最后一行），这正是「换行后文字消失」的来源。 */
-        if (insertLineBreak(composer)) return;
-        /* 兜底：把这次 Enter 改写成 Shift+Enter，宿主自己的换行路径会接住。 */
-        try {
-          composer.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'Enter',
-            code: 'Enter',
-            keyCode: 13,
-            which: 13,
-            shiftKey: true,
-            bubbles: true,
-            cancelable: true,
-          }));
-        } catch (error) { /* 放行原生行为 */ }
+        replayEnter(composer, { shiftKey: true });
         return;
       }
 
-      /* send 模式：Shift+Enter 也直接发送。 */
-      if (mode === 'send' && event.shiftKey) {
-        try {
-          Object.defineProperty(event, 'shiftKey', { configurable: true, enumerable: true, get: () => false });
-        } catch (error) { /* 放行默认行为 */ }
-      }
+      if (!event.shiftKey) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      replayEnter(composer, { repeat: event.repeat });
     }
 
-    let started = false;
+    /**
+     * 启动：只挂一个捕获阶段的 keydown。
+     */
     function startRuntime() {
-      if (started) return;
-      started = true;
-      document.addEventListener('keydown', onKeyDownCapture, true);
+      window.addEventListener('keydown', onKeyDownCapture, true);
+      document.addEventListener('compositionend', () => { composing = false; composingEndedAt = Date.now(); }, true);
+      document.addEventListener('compositionstart', () => { composing = true; composingEndedAt = 0; }, true);
     }
+
 
     function Switch({ checked, onChange }) {
       return h('button', {

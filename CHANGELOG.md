@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.6 — 按 DSH 自己的 Shift+Enter 路径重写换行（重要修复）
+
+- 换行的做法改为：在输入框上重放一次合成的 **Shift+Enter** keydown，让 DSH 自己的 keymap 插入软换行。不再手工插 `beforeinput`、不再 `execCommand`、不再补 DOM。
+- 修复 1.2.5 引入的「空格后自动换行」「换行变成空两行」「整段文字消失」——这些是手工换行与宿主提交逻辑互相打架的结果。
+- 修复 1.2.4 未解决的根因：0.2.x 宿主在收到 Enter 时若判定要重渲，会用旧草稿覆盖输入框；只有拦下 Enter 并让它走宿主的 Shift+Enter 分支，DOM 与草稿快照才一致。
+- 监听改到 **window 捕获阶段**（早于宿主的 keydown 处理），合成事件用 `WeakSet` 防重入。
+- 输入法：组合中（`isComposing`/`composing`/`keyCode 229`）一律放行；组合结束后 12ms 宽限期内不处理，避免吞掉选词。
+
+
 ## 1.2.4 — 2026-12-08
 
 ### 修复

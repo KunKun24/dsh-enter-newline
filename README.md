@@ -2,7 +2,7 @@
 
 [**简体中文**](README.md) · [English](README.en.md)
 
-![version](https://img.shields.io/badge/version-1.2.1-blue)
+![version](https://img.shields.io/badge/version-1.2.6-blue)
 ![license](https://img.shields.io/badge/license-MIT-2ea44f)
 ![dsh](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-6f42c1)
 [![downloads](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/KunKun24/dsh-plugin-stats/main/badges/dsh-enter-newline.json)](https://github.com/KunKun24/dsh-plugin-stats)
@@ -65,7 +65,8 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 ## 限制与实现
 
 - **换行只在已有会话里生效**：首页（新建会话）的输入框由宿主在 keydown 阶段重建草稿，插件无法安全接管，那里 Enter 仍是发送。见 [1.2.2 修复说明](CHANGELOG.md)。
-- **手机输入法**：1.2.4 起兼容软键盘以 `keyCode 229` 送达的 Enter；若你的输入法在候选词确认阶段就发换行，仍会按输入法处理。
+- **手机输入法**：组合中（229 / isComposing）的 Enter 交给输入法；1.2.6 起组合结束后有 12ms 宽限，选词不会误触发送。
+- **换行实现**：1.2.6 起改为「拦截 Enter → 重放 Shift+Enter」，由 DSH 自己的 keymap 插换行，DOM 与草稿快照始终一致。
 - 会话内的换行走 `execCommand('insertLineBreak')`，并立刻派发 `InputEvent('input')` 让宿主的受控状态跟上，避免下一次渲染用旧快照覆盖编辑器。
 - 输入法组合态（`isComposing` / keyCode 229）完全不拦截，中文上屏的 Enter 不会被吃。
 - 只处理 `[data-composer-input]` 里的 Enter；脚本合成的不可信事件直接放行。
@@ -76,7 +77,7 @@ dsh plugin --profile web add link:/path/to/dsh-enter-newline
 
 ## 版本与作者
 
-- 当前版本 **1.2.4**（[更新日志](CHANGELOG.md)）
+- 当前版本 **1.2.6**（[更新日志](CHANGELOG.md)）
 - 作者：困困 · GitHub [@KunKun24](https://github.com/KunKun24) · Telegram [@sad1881](https://t.me/sad1881)
 - 许可证：[MIT](LICENSE)
 
